@@ -1,0 +1,6 @@
+Monocraft
+Copyright (c) Idrees Hassan (https://github.com/IdreesInc/Monocraft)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+The full license text is the same as in LICENSE-DepartureMono.txt and is also
+available at https://openfontlicense.org
