@@ -1,0 +1,11 @@
+const test = require('node:test'), assert = require('node:assert')
+const uso = require('../src/uso'), sug = require('../src/sugestor'), { descrever } = require('../src/descrever')
+test('uso', () => {
+  const agora = new Date(2026, 11, 7, 12)
+  const r = uso.ler('Current session: 59% used · resets Dec 7 at 7:39pm (America/Sao_Paulo)', 'Current session', agora)
+  assert.equal(r.pct, 59); assert.equal(new Date(r.volta).getHours(), 19)
+  assert.equal(new Date(uso.ler('Current session: 1% used · resets Jan 2 at 12am (X)', 'Current session', agora).volta).getFullYear(), 2027)
+  assert.equal(uso.ler('nada', 'Current session'), null)
+})
+test('sugestões', () => assert.deepEqual(sug.ler('ok ["Pode.", "pode", "/clear", "Mostra a prévia"]'), ['Pode', 'Mostra a prévia']))
+test('caminho do Windows', () => assert.equal(descrever('Read', { file_path: 'C:\\Users\\kevyn\\a b.css' }).title, 'Leu a b.css'))

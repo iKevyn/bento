@@ -1,0 +1,28 @@
+appId: dev.kevyn.bento
+productName: Bento
+npmRebuild: false
+files:
+  - src/**
+  - ui/**
+  - package.json
+  - node_modules/node-pty/lib/**
+  - node_modules/node-pty/package.json
+  - node_modules/node-pty/prebuilds/win32-x64/**
+  - '!node_modules/node-pty/prebuilds/{darwin-*,win32-arm64}'
+  - '!node_modules/node-pty/{deps,src,third_party,scripts}'
+  - '!node_modules/{@xterm,preact,htm}'
+  - '!**/*.{pdb,map}'
+asarUnpack: node_modules/node-pty/**
+electronLanguages: [pt-BR, en-US]
+win:
+  target: [{ target: nsis, arch: [x64] }]
+  icon: ui/icone.png
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  deleteAppDataOnUninstall: false
+  differentialPackage: false
+  installerLanguages: [pt_BR]
+  artifactName: Bento-Instalador-${version}.exe
+afterPack: tools/depois.cjs

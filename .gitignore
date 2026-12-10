@@ -1,0 +1,6 @@
+node_modules/
+baixados/
+deps/
+dist/
+.DS_Store
+CONTINUAR.md

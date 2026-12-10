@@ -1,0 +1,22 @@
+import { app, p, foto, dir } from './teste-app.mjs'
+import path from 'node:path'
+const espera = async (f, ms = 120000) => p.waitForFunction(f, null, { timeout: ms })
+await foto('1-vazio')
+await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }) }, path.join(dir, 'proj'))
+await p.click('.chip'); await p.waitForTimeout(300)
+await p.fill('textarea', 'Troca a cor do tema.css de red pra blue e me diz em 2 parágrafos curtos, com **negrito** e um `código`, o que tu fez. Depois me pergunta se quero mais algo.')
+await p.press('textarea', 'Enter'); await p.waitForTimeout(2500); await foto('2-digitando')
+await espera(() => !document.querySelector('.digi') && document.querySelectorAll('.balao.dele').length > 0)
+await p.waitForTimeout(9000); await foto('3-pronto')
+console.log('sugestões:', await p.$$eval('.rapidas button', b => b.map(x => x.textContent)), '| título:', await p.textContent('.tit b'), '| uso:', await p.$eval('.uso', e => e.textContent).catch(() => null))
+// pergunta com opções
+await p.keyboard.press('Control+n'); await p.waitForTimeout(300)
+await p.fill('textarea', 'Usa a ferramenta AskUserQuestion com 2 perguntas no mesmo pedido: cor (Azul/Verde) e tamanho (P/M). Depois repete as minhas respostas em uma linha.')
+await p.press('textarea', 'Enter'); await p.waitForSelector('.rapidas .pri', { timeout: 90000 }); await foto('4-pergunta')
+await p.click('.rapidas .pri'); await p.waitForTimeout(300); await p.click('.rapidas button:nth-child(2)')
+await espera(() => !document.querySelector('.digi') && document.querySelector('.grupo:last-child .balao.dele:not(.ask)')); await foto('5-respondida')
+await p.keyboard.press('Control+Shift+M'); await foto('6-mosaico'); await p.keyboard.press('Control+Shift+M')
+await p.keyboard.press('Control+,'); await foto('7-ajustes'); await p.keyboard.press('Escape')
+await p.keyboard.press('Control+Shift+D'); await foto('8-escuro')
+await p.keyboard.press('Control+Shift+T'); await p.waitForTimeout(2500); await foto('9-terminal', 1)
+await app.close()
