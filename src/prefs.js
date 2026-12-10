@@ -19,7 +19,7 @@ const padrao = {
   fontFamily: 'Cascadia Mono', fontSize: 14, themeId: 'bento', mode: 'system', darkMode: null, padding: 8,
   cursor: 'block', cursorBlink: false, skipPermissions: true, chrome: true, finishSound: false, notifyBanner: true,
   finishSoundName: 'levelup', messageSounds: true, soundVolume: 0.5, suggestReplies: true, chatZoom: 1,
-  showSteps: true, mosaicAgents: false, janela: null,
+  showSteps: true, mosaicAgents: false, janela: null, tutorialVisto: false,
 }
 const valores = { ...padrao, ...ler('ajustes.json') }
 const ouvintes = new Set()

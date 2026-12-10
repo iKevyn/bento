@@ -5,8 +5,8 @@ const prefs = require('./prefs')
 const amb = require('./ambiente')
 const { umaLinha } = require('./descrever')
 
-const CATEGORIAS = ['Git', 'Terminal', 'Shopify/Liquid', 'Nuvemshop', 'HTML/CSS', 'JavaScript', 'Swift/macOS', 'Deploy/Cloudflare', 'APIs e dados', 'Claude Code', 'Outros']
-const QUEM = `O Kevyn é dev de temas Shopify e Nuvemshop (Liquid, HTML, CSS, JavaScript) numa agência pequena. Não tem tempo de estudar e aprende vendo o que o Claude Code faz nas demandas do dia. Escreva em português do Brasil, tom de conversa, tratando por "tu", frases curtas e concretas. Nunca use travessão, markdown nem emoji.`
+const CATEGORIAS = ['Arquivos e pastas', 'Terminal', 'Git', 'Planilhas e dados', 'Sites (HTML/CSS)', 'Programação', 'Apps e automações', 'Internet e APIs', 'Claude Code', 'Outros']
+const QUEM = `Quem usa o Bento aprende vendo o que o Claude Code faz nos pedidos do dia a dia, sem tempo pra estudar. Não presuma a profissão nem o nível da pessoa: explique de um jeito que um iniciante entenda. Escreva em português do Brasil, tom de conversa, tratando por "tu", frases curtas e concretas. Nunca use travessão, markdown nem emoji.`
 const arquivo = path.join(prefs.pasta, 'aprendizado.jsonl')
 
 exports.explicar = async (c, itemId) => {
@@ -23,7 +23,7 @@ Quando usar: ...
 
 Se tiver um comando ou flag pouco óbvio, explique o pedaço principal dele.
 
-Pedido do Kevyn nessa conversa: ${pedido.slice(0, 600)}
+Pedido da pessoa nessa conversa: ${pedido.slice(0, 600)}
 Pasta: ${c.cwd}
 Ferramenta: ${it.toolName}
 Título: ${it.title || ''}

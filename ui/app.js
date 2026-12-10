@@ -7,10 +7,13 @@ import * as T from './texto.js'
 import { tocar, gravar } from './audio.js'
 
 const { chamar, ouvir, mandar, caminho } = window.bento
+// atalhos escritos do jeito do sistema: Ctrl+Shift+M no Windows, ⇧⌘M no Mac
+const MAC = !window.bento.win && /Mac/.test(navigator.platform)
+const tecla = s => MAC ? String(s).replace(/Ctrl\+Shift\+/g, '⇧⌘').replace(/Ctrl\+/g, '⌘').replace(/Ctrl /g, '⌘') : s
 
 // estado
 
-const S = { convs: new Map(), ordem: [], sel: null, v: null, busca: '', filtro: 0, mosaico: false, trilha: false, ajustes: false, menu: null, renomeando: null, desfazer: null, uso: null, login: true, toast: null }
+const S = { tutorial: false, tutPasso: 0, convs: new Map(), ordem: [], sel: null, v: null, busca: '', filtro: 0, mosaico: false, trilha: false, ajustes: false, menu: null, renomeando: null, desfazer: null, uso: null, login: true, toast: null }
 let agendado
 const pinta = () => { agendado ??= requestAnimationFrame(() => { agendado = null; render(html`<${App} />`, document.getElementById('app')) }) }
 const muda = o => { Object.assign(S, o); pinta() }
@@ -58,7 +61,7 @@ async function lerUso() {
 // peças
 
 const Ic = ({ n, t = 15 }) => html`<svg class="ic" width=${t} height=${t} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(IC[n] || []).map(([tag, a]) => h(tag, a))}</svg>`
-const Bt = ({ n, dica, c = '', t, ...r }) => html`<button class=${'dot ' + c} title=${dica} aria-label=${dica} ...${r}><${Ic} n=${n} t=${t} /></button>`
+const Bt = ({ n, dica, c = '', t, ...r }) => html`<button class=${'dot ' + c} title=${tecla(dica)} aria-label=${tecla(dica)} ...${r}><${Ic} n=${n} t=${t} /></button>`
 const Roda = () => html`<span class="roda" />`
 const abreMenu = (e, itens) => { e.preventDefault(); e.stopPropagation(); muda({ menu: { x: e.clientX, y: e.clientY, itens } }) }
 const deBotao = (e, itens) => { const r = e.currentTarget.getBoundingClientRect(); e.stopPropagation(); muda({ menu: { x: r.left, y: r.bottom + 6, itens } }) }
@@ -72,7 +75,7 @@ function Menu() {
   }, [S.menu])
   return html`<div class="fundoMenu" onMouseDown=${() => muda({ menu: null })} onContextMenu=${e => { e.preventDefault(); muda({ menu: null }) }}>
     <div class="menu" ref=${ref} role="menu" onMouseDown=${e => e.stopPropagation()}>${itens.filter(Boolean).map(i => i === '-' ? html`<hr />` : i.info ? html`<p>${i.info}</p>` :
-      html`<button role="menuitem" class=${i.mal ? 'mal' : ''} onClick=${() => { muda({ menu: null }); i.f() }}><span>${i.t}</span>${i.ok && html`<${Ic} n="check" t=${13} />`}${i.k && html`<kbd>${i.k}</kbd>`}</button>`)}</div></div>`
+      html`<button role="menuitem" class=${i.mal ? 'mal' : ''} onClick=${() => { muda({ menu: null }); i.f() }}><span>${i.t}</span>${i.ok && html`<${Ic} n="check" t=${13} />`}${i.k && html`<kbd>${tecla(i.k)}</kbd>`}</button>`)}</div></div>`
 }
 
 function Verbo({ id }) {
@@ -242,7 +245,7 @@ async function ditar(c) {
   }
   if (dit.estado !== 'parado') return
   dit.estado = 'abrindo'; dit.conv = c.id; dit.s = 0
-  try { dit.parar = await gravar(n => { dit.nivel = n; pinta() }) } catch (e) { return erroDit(e.name === 'NotAllowedError' ? 'Libera o microfone em Configurações do Windows > Privacidade' : 'Não achei o microfone') }
+  try { dit.parar = await gravar(n => { dit.nivel = n; pinta() }) } catch (e) { return erroDit(e.name === 'NotAllowedError' ? (MAC ? 'Libera o microfone em Ajustes do Sistema > Privacidade' : 'Libera o microfone em Configurações do Windows > Privacidade') : 'Não achei o microfone') }
   dit.estado = 'gravando'
   const ini = Date.now()
   dit.t = setInterval(() => { dit.s = Math.floor((Date.now() - ini) / 1000); pinta() }, 250)
@@ -305,7 +308,7 @@ function Conversa({ c, tile, num }) {
       : html`<div class="tit"><b>${c.title}</b><span>${c.state === 'working' ? html`<span class="amb digi">digitando…</span>` : html`<span class=${st[0]}>${st[1]}</span><span title=${c.cwd}>${c.items.length ? ' · ' + c.pasta : ''}${c.model ? ' · ' + modelo(c.model) : ''}</span>`}</span></div>`}
       ${!c.items.length && html`<button class="chip" title=${c.cwd} onClick=${() => chamar('pasta', c.id)}><${Ic} n="folder" t=${13} /> ${c.pasta}</button>`}
       ${(!tile || !c.items.length) && html`<button class="chip" title="Nível de raciocínio" onClick=${e => deBotao(e, [...Object.entries(NIVEIS).map(([k, t]) => ({ t, ok: (c.effort || 'medium') === k, f: () => chamar('raciocinio', c.id, k) })), '-', { info: 'Vale a partir da próxima mensagem' }])}>Raciocínio ${NIVEIS[c.effort || 'medium'].toLowerCase()}</button>`}
-      ${tile && num && html`<kbd>Ctrl ${num}</kbd>`}
+      ${tile && num && html`<kbd>${tecla('Ctrl ' + num)}</kbd>`}
       ${!tile && tools && html`<${Bt} n="panel-right" dica=${S.v.showSteps ? 'Esconder passos' : 'Mostrar passos'} c=${'cheio' + (S.v.showSteps ? ' lac' : '')} onClick=${() => ajusta({ showSteps: !S.v.showSteps })} />`}</header>
     <div class="meio" ref=${caixa}><div class="coluna" style=${{ backgroundImage: papel(c.sushiId, escuro(S.v)) }}>
       <div class="msgs" ref=${ref} onScroll=${e => { const r = e.currentTarget; fim.current = r.scrollHeight - r.scrollTop - r.clientHeight < 100 }}>
@@ -348,7 +351,7 @@ function Mosaico() {
   const run = c?.agents.filter(a => a.status === 'running').length
   return html`<div class="mosaico"><header><b>${ag ? c.title : 'Mosaico'}</b><span>${ag ? c.agents.length ? `${c.agents.length} ${c.agents.length === 1 ? 'agente' : 'agentes'}${run ? ` · ${run} rodando` : ''}` : 'nenhum agente ainda' : l.length === 1 ? '1 conversa' : l.length + ' conversas'}</span><i class="mola" />
       <${Uso} curta /><div class="seg">${['Conversas', 'Agentes'].map((t, i) => html`<button class=${!!S.v.mosaicAgents === !!i ? 'on' : ''} onClick=${() => ajusta({ mosaicAgents: !!i })}><${Ic} n=${i ? 'users' : 'layout-grid'} t=${13} /> ${t}</button>`)}</div>
-      <button class="pil" onClick=${nova}><${Ic} n="plus" t=${13} /> Nova</button><button class="pil pri" title="Voltar pra lista (Ctrl+Shift+M)" onClick=${() => muda({ mosaico: false })}><${Ic} n="columns-2" t=${13} /> Sair</button></header>
+      <button class="pil" onClick=${nova}><${Ic} n="plus" t=${13} /> Nova</button><button class="pil pri" title=${tecla('Voltar pra lista (Ctrl+Shift+M)')} onClick=${() => muda({ mosaico: false })}><${Ic} n="columns-2" t=${13} /> Sair</button></header>
     ${ag ? html`<div class="comAgentes"><${Quadro} key=${c.id} c=${c} cor=${c.sushiId} sel /><div class="agentes">${c.agents.length ? c.agents.map(a => html`<${Agente} key=${a.id} c=${c} a=${a} />`) : html`<p>Quando o Claude chamar ajudantes, eles aparecem aqui</p>`}</div></div>`
       : html`<div class="grade" style=${{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>${l.map((x, i) => html`<${Quadro} key=${x.id} c=${x} cor=${cores[cliente(x)]} num=${i + 1} sel=${x.id === S.sel} />`)}</div>`}</div>`
 }
@@ -401,7 +404,36 @@ function Ajustes() {
       <div class="chave"><span>Fonte</span><select value=${v.fontFamily} onChange=${e => ajusta({ fontFamily: e.target.value })}>${['Cascadia Mono', 'Cascadia Code', 'Consolas', 'Departure Mono', 'Monocraft', 'JetBrains Mono'].map(f => html`<option value=${f}>${f}</option>`)}</select></div>
       <${Regua} k="fontSize" t="Tamanho" min="8" max="32" f=${x => x + ' px'} /><${Regua} k="padding" t="Margem" min="0" max="28" f=${x => x + ' px'} />
       <div class="chave"><span>Cursor</span><${Seg} v=${v.cursor} op=${[['block', 'Bloco'], ['bar', 'Barra'], ['underline', 'Sublinhado']]} f=${k => ajusta({ cursor: k })} /></div><${Chave} k="cursorBlink" t="Piscar" /></div>
+    <h2>Ajuda</h2><div class="card"><div class="chave"><span>Tutorial<small>O passo a passo que aparece na primeira vez</small></span><button class="pil" onClick=${() => muda({ ajustes: false, tutorial: true, tutPasso: 0 })}>Ver tutorial</button></div></div>
     <p class="versao">Bento ${ver?.app || ''}</p></div></div></div>`
+}
+
+// tutorial da primeira vez
+
+const K = (...ks) => html`${ks.map(k => html`<kbd class="tk">${k}</kbd>`)}`
+const atalho = s => MAC ? K(...tecla(s).split('')) : K(...s.split('+'))
+const TUT = [
+  { t: 'Oi! Esse é o Bento', p: () => html`Aqui tu conversa com o Claude como se fosse no WhatsApp: pede, ele faz no teu computador e te responde. Na primeira vez ele pede pra tu entrar com a tua conta do Claude.`, i: () => html`<${Sushi} id="onigiri" w=${96} anima="pula" />` },
+  { t: 'Cada pedido, uma conversa', p: () => html`Clica no <b>+</b> ou aperta ${atalho('Ctrl+N')} e escreve o que precisa. O nome da conversa aparece sozinho e cada uma ganha um bichinho.`,
+    i: () => html`<div class="tLista">${[['salmao', 'Planilha · somar vendas', 'pronto, abri o arquivo'], ['tamago', 'Site · trocar banner', 'digitando…'], ['maki', 'Fotos · renomear pasta', 'precisa de ti']].map(([id, t, s]) => html`<div><${Sushi} id=${id} w=${28} /><span><b>${t}</b><small>${s}</small></span></div>`)}</div>` },
+  { t: 'Ele pergunta antes de mexer', p: () => html`Quando o Claude quer rodar algo, aparece <b>Pode</b>, <b>Sempre pode</b> ou <b>Não</b>. Tudo que ele fez fica em <b>Passos</b>, do lado direito.`,
+    i: () => html`<div class="tMini"><div class="tB eu">organiza os arquivos da pasta Downloads</div><div class="tAsk">Posso mover 42 arquivos pra pastas por tipo?<div><span>Pode</span><span>Sempre pode</span><span>Não</span></div></div><div class="tPassos"><em>3 passos</em> leu a pasta · separou por tipo</div></div>` },
+  { t: 'Prefere falar? Grava um áudio', p: () => html`Clica no microfone ou aperta ${atalho('Ctrl+Shift+A')}. Vira texto no próprio computador, nada sai dele, e tu confere antes de mandar.`,
+    i: () => html`<div class="tMini"><div class="tCampo"><span>"cria uma lista de compras pra semana…"</span><i class="rec"><${Ic} n="square" t=${11} /></i><i class="env"><${Ic} n="arrow-up" t=${13} /></i></div></div>` },
+  { t: 'Várias ao mesmo tempo', p: () => html`Deixa várias conversas trabalhando e vê todas lado a lado no <b>Mosaico</b> (${atalho('Ctrl+Shift+M')}). A bolinha de cada uma mostra se tá trabalhando, se terminou ou se precisa de ti.`,
+    i: () => html`<div class="tMos">${[['amber', 'Planilha', 1], ['lacca', 'Fotos'], ['ok', 'Site'], ['ok', 'Lista']].map(([c, t, sel]) => html`<div class=${sel ? 'sel' : ''}><i style=${{ background: `var(--${c})` }} />${t}</div>`)}</div>` },
+  { t: 'Aprende enquanto usa', p: () => html`Quando tu conclui uma conversa (${atalho('Ctrl+W')}), o Bento anota o que deu pra aprender ali. Fica tudo na <b>Trilha</b> (${atalho('Ctrl+Shift+L')}).`,
+    i: () => html`<div class="tTrilha">${[['Atalhos de planilha', 'pratiquei'], ['O que é um terminal', 'vi'], ['Organizar pastas', 'manjo']].map(([a, b]) => html`<div>${a}<small>${b}</small></div>`)}</div>` },
+  { t: 'Pronto, é contigo', p: () => html`Tema, sons e modo escuro ficam em <b>Ajustes</b> (${atalho('Ctrl+,')}). Quer ver isso de novo? Tá lá também, em <b>Ver tutorial</b>.`, i: () => html`<${Sushi} id="onigiri" w=${96} anima="pula" />` },
+]
+function fechaTut() { muda({ tutorial: false, tutPasso: 0 }); ajusta({ tutorialVisto: true }); focar() }
+function Tutorial() {
+  const n = S.tutPasso, s = TUT[n], ult = n === TUT.length - 1, vai = d => muda({ tutPasso: n + d })
+  return html`<div class="fundoModal tut"><div class="tutCard" key=${n} role="dialog" aria-label="Tutorial do Bento"><div class="tutIlu">${s.i()}</div>
+    <div class="tutTxt"><b>${s.t}</b><p>${s.p()}</p></div>
+    <div class="tutRod"><div class="tutPts">${TUT.map((_, k) => html`<i class=${k === n ? 'on' : ''} />`)}</div>
+      ${!ult && html`<button class="pil tutPular" onClick=${fechaTut}>Pular</button>`}${n > 0 && html`<button class="pil" onClick=${() => vai(-1)}>Voltar</button>`}
+      <button class="pil pri" autofocus onClick=${() => ult ? fechaTut() : vai(1)}>${ult ? 'Começar' : 'Próximo'}</button></div></div></div>`
 }
 
 // raiz
@@ -424,12 +456,19 @@ function App() {
       ${!S.login && html`<div class="entrar"><${Ic} n="log-in" /><span><b>Entra na tua conta do Claude pra começar</b><small>Abre um terminal e o navegador. É só na primeira vez.</small></span><button class="pil pri" onClick=${() => mandar('pty:abrir', { tipo: 'login' })}>Entrar</button></div>`}
       <div class="topoUso"><${Uso} /></div>
       ${S.trilha ? html`<${Trilha} />` : c ? html`<${Conversa} key=${c.id} c=${c} />` : html`<main class="vazio"><${Sushi} id="onigiri" w=${64} /><p>Nenhuma conversa aberta</p><button class="pil pri" onClick=${nova}>Nova conversa</button></main>`}</div>`}
-    ${S.ajustes && html`<${Ajustes} />`}${S.toast && html`<div class="toast">${S.toast}</div>`}</div>${S.menu && html`<div style=${p}><${Menu} /></div>`}`
+    ${S.ajustes && html`<${Ajustes} />`}${S.tutorial && html`<${Tutorial} />`}${S.toast && html`<div class="toast">${S.toast}</div>`}</div>${S.menu && html`<div style=${p}><${Menu} /></div>`}`
 }
 
 // atalhos (Ctrl no Windows, ⌘ no Mac). Sem Ctrl+Alt: no teclado ABNT isso é o AltGr
 
 addEventListener('keydown', e => {
+  if (S.tutorial) {
+    if (e.key === 'Escape') fechaTut()
+    else if (e.key === 'ArrowRight' && S.tutPasso < TUT.length - 1) muda({ tutPasso: S.tutPasso + 1 })
+    else if (e.key === 'ArrowLeft' && S.tutPasso > 0) muda({ tutPasso: S.tutPasso - 1 })
+    else if (!(e.key === 'Enter' || e.key === 'Tab' || e.key === ' ')) return e.preventDefault()
+    return
+  }
   if (e.key === 'Escape') {
     if (S.menu) return muda({ menu: null })
     if (S.ajustes) return muda({ ajustes: false })
@@ -456,7 +495,7 @@ addEventListener('drop', e => e.preventDefault())
 
 const { convs, selecionada, prefs } = await chamar('tudo')
 for (const c of convs) S.convs.set(c.id, c)
-muda({ ordem: convs.map(c => c.id), sel: selecionada, v: prefs })
+muda({ ordem: convs.map(c => c.id), sel: selecionada, v: prefs, tutorial: !prefs.tutorialVisto })
 focar()
 chamar('logado').then(ok => { muda({ login: ok !== false }); lerUso() })
 setInterval(lerUso, 180000)
