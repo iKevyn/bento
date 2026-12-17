@@ -13,7 +13,7 @@ const tecla = s => MAC ? String(s).replace(/Ctrl\+Shift\+/g, '⇧⌘').replace(/
 
 // estado
 
-const S = { tutorial: false, tutPasso: 0, convs: new Map(), ordem: [], sel: null, v: null, busca: '', filtro: 0, mosaico: false, trilha: false, ajustes: false, menu: null, renomeando: null, desfazer: null, uso: null, login: true, toast: null }
+const S = { nova: null, atualizando: false, clientes: [], arquivo: null, tutorial: false, tutPasso: 0, convs: new Map(), ordem: [], sel: null, v: null, busca: '', filtro: 0, mosaico: false, trilha: false, ajustes: false, menu: null, renomeando: null, desfazer: null, uso: null, login: true, toast: null }
 let agendado
 const pinta = () => { agendado ??= requestAnimationFrame(() => { agendado = null; render(html`<${App} />`, document.getElementById('app')) }) }
 const muda = o => { Object.assign(S, o); pinta() }
@@ -83,8 +83,16 @@ function Verbo({ id }) {
   useEffect(() => { const t = setInterval(() => f(x => x + 1), 800); return () => clearInterval(t) }, [])
   return html`<span>${T.verbo(id)}</span>`
 }
+const limpo = s => ' ' + String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ') + ' '
+// apelido mais comprido ganha; primeiro no "Cliente · …", depois no título todo
+function marca(titulo) {
+  const apelidos = S.clientes.flatMap(m => m.apelidos.map(a => [limpo(a), m])).filter(([a]) => a.trim()).sort((a, b) => b[0].length - a[0].length)
+  const acha = t => apelidos.find(([a]) => limpo(t).includes(a))?.[1]
+  return acha(titulo.split(' · ')[0]) || acha(titulo)
+}
+const Rosto = ({ c, w, anima }) => { const m = marca(c.title); return m?.logo ? html`<img class=${'logo sushi ' + (anima || '')} src=${m.logo} width=${w * 1.25} height=${w * 1.25} alt=${m.nome} />` : html`<${Sushi} id=${c.sushiId} w=${w} anima=${anima} />` }
 const Avatar = ({ c, t = 46 }) => html`<span class="avatar" style=${{ width: t + 'px', height: t + 'px' }}>
-  <${Sushi} id=${c.sushiId} w=${t * .62} anima=${c.state === 'working' ? 'trab' : c.state === 'attention' || c.state === 'done' || c.unread ? 'pula' : ''} />
+  <${Rosto} c=${c} w=${t * .62} anima=${c.state === 'working' ? 'trab' : c.state === 'attention' || c.state === 'done' || c.unread ? 'pula' : ''} />
   ${c.state !== 'idle' && html`<i class=${c.state} style=${{ width: t * .27 + 'px', height: t * .27 + 'px' }} />`}</span>`
 
 function Medidor({ nome, j }) {
@@ -109,7 +117,7 @@ const menuConv = c => [
   { t: 'Renomear', f: () => muda({ renomeando: c.id, mosaico: false }) },
   { t: 'Abrir pasta', f: () => chamar('mostrarPasta', c.id) },
   c.sessionId && { t: 'Continuar no terminal', f: async () => { if (!await chamar('noTerminal', c.id)) toast('Espera ele terminar pra continuar no terminal') } },
-  { t: 'Concluir', k: 'Ctrl+W', f: () => chamar('concluir', c.id) }, '-',
+  { t: 'Arquivar', k: 'Ctrl+W', f: () => chamar('concluir', c.id) }, '-',
   { t: 'Apagar conversa', mal: true, f: () => chamar('apagar', c.id) }]
 
 function Linha({ c }) {
@@ -123,15 +131,44 @@ function Linha({ c }) {
   }
   return html`<div class=${'linha' + (c.id === S.sel && !S.trilha ? ' sel' : '')} onClick=${() => { seleciona(c.id); if (S.renomeando !== c.id) focar() }} onContextMenu=${e => abreMenu(e, menuConv(c))}>
     <${Avatar} c=${c} />
-    <div class="corpo"><div class="l1">${S.renomeando === c.id ? html`<input class="nome" value=${c.title} ref=${e => { if (e && !e.ja) { e.ja = 1; setTimeout(() => { e.focus(); e.select() }, 60) } }} onKeyDown=${nome} onBlur=${nome} />` : html`<b>${c.title}</b>`}
+    <div class="corpo"><div class="l1">${S.renomeando === c.id ? html`<input class="nome" value=${c.title} ref=${e => { if (e && !e.ja) { e.ja = 1; setTimeout(() => { e.focus(); e.select() }, 60) } }} onKeyDown=${nome} onBlur=${nome} />` : html`<b style=${{ '--marca': marca(c.title)?.cor }} class=${marca(c.title)?.cor ? 'marcado' : ''}>${c.title}</b>`}
       <time class=${c.unread || c.state === 'attention' ? 'novo' : ''}>${T.quando(c.updated)}</time></div>
       <div class="l2">${c.state === 'working' ? html`<span class="amb"><${Verbo} id=${c.id} /></span>` : html`<span>${previa(c)}</span>`}
         ${pend ? html`<em>${pend}</em>` : c.unread || c.state === 'done' ? html`<span class="ok"><${Ic} n="check" t=${13} /></span>` : ''}</div></div>
-    <${Bt} n="check" dica="Concluir (Ctrl+W)" c="concluir" onClick=${e => { e.stopPropagation(); chamar('concluir', c.id) }} />
+    <${Bt} n="check" dica="Arquivar (Ctrl+W)" c="concluir" onClick=${e => { e.stopPropagation(); chamar('concluir', c.id) }} />
   </div>
+  ${c.id !== S.sel && html`<${Acoes} c=${c} />`}
   ${c.agents.length > 0 && (c.id === S.sel || c.agents.some(a => a.status === 'running')) && html`<button class="subs" title="Ver os agentes lado a lado" onClick=${() => { seleciona(c.id); ajusta({ mosaicAgents: true }); muda({ mosaico: true }) }}>
     ${c.agents.slice(-6).map(a => html`<span key=${a.id}><i class=${a.status} />${a.name}</span>`)}</button>`}`
 }
+
+// pedido de permissão ou pergunta se resolve na própria lista
+function Acoes({ c }) {
+  const a = c.items.find(i => i.kind === 'ask' && !i.answer && i.requestId)
+  if (!a) return null
+  const ops = a.options || []
+  return html`<div class="acoes"><b>${a.title}</b>${!a.isQuestion && a.detail && html`<code>${a.detail}</code>`}
+    <div>${ops.map((o, n) => html`<button class=${'pil' + (n ? '' : ' pri')} title=${o.detail || o.label} onClick=${() => chamar('responder', c.id, a.id, o.label)}>${o.label}</button>`)}</div></div>`
+}
+
+async function verArquivo() { muda({ arquivo: { itens: await chamar('arquivadas'), busca: '' } }) }
+function Arquivadas() {
+  const a = S.arquivo, b = limpo(a.busca).trim()
+  const l = a.itens.filter(i => !b || limpo(i.title + ' ' + i.pedidos).includes(b))
+  return html`<div class="fundoModal" onMouseDown=${e => { if (e.target === e.currentTarget) muda({ arquivo: null }) }}><div class="modal" role="dialog" aria-label="Arquivadas"><header><h1>Arquivadas</h1><${Bt} n="x" dica="Fechar (Esc)" c="cheio" onClick=${() => muda({ arquivo: null })} /></header><div class="rola">
+    <label class="busca"><${Ic} n="search" t=${14} /><input placeholder="Buscar" value=${a.busca} onInput=${e => { a.busca = e.target.value; pinta() }} /></label>
+    ${l.map(i => html`<div class="linha" key=${i.id} onClick=${() => { muda({ arquivo: null }); chamar('retomar', i.id) }}><${Avatar} c=${{ ...i, state: 'idle' }} t=${34} />
+      <div class="corpo"><div class="l1"><b>${i.title}</b><time>${T.quando(i.quando)}</time></div></div>
+      <${Bt} n="x" t=${12} dica="Apagar de vez" onClick=${async e => { e.stopPropagation(); if (e.currentTarget.dataset.certo) { await chamar('apagarArquivada', i.id); verArquivo() } else { e.currentTarget.dataset.certo = 1; toast('Clica de novo pra apagar de vez') } }} /></div>`)}
+    ${!l.length && html`<p class="nada">${a.itens.length ? 'Nada com esse nome' : 'Nada arquivado ainda'}</p>`}</div></div></div>`
+}
+
+async function atualizar() {
+  muda({ atualizando: true })
+  const r = await chamar('atualizar')
+  if (r !== 'ok') { muda({ atualizando: false }); if (r !== 'cancelado') toast('Não consegui atualizar: ' + r) }
+}
+const procurar = async () => { const v = await chamar('procurarAtualizacao'); if (v) muda({ nova: v }) }
 
 function Lateral() {
   const b = S.busca.toLowerCase()
@@ -140,13 +177,15 @@ function Lateral() {
     <header><h1>Bento</h1>
       <${Bt} n="ellipsis" dica="Mosaico, Trilha, terminal e ajustes" c="cheio" onClick=${e => deBotao(e, [
         { t: 'Mosaico', k: 'Ctrl+Shift+M', f: () => muda({ mosaico: true }) }, { t: S.trilha ? 'Fechar Trilha' : 'Trilha', k: 'Ctrl+Shift+L', f: () => muda({ trilha: !S.trilha }) }, '-',
+        { t: 'Arquivadas', f: verArquivo }, '-',
         { t: 'Terminal', k: 'Ctrl+Shift+T', f: () => mandar('pty:abrir', { tipo: 'shell' }) }, { t: 'Terminal com Claude', f: () => mandar('pty:abrir', { tipo: 'claude' }) }, '-',
         { t: escuro(S.v) ? 'Modo claro' : 'Modo escuro', k: 'Ctrl+Shift+D', f: alternaModo }, { t: 'Ajustes', k: 'Ctrl+,', f: () => muda({ ajustes: true }) }])} />
       <${Bt} n="plus" dica="Nova conversa (Ctrl+N)" c="pri" onClick=${nova} /></header>
+    ${S.nova && html`<button class="atualizar" disabled=${S.atualizando} onClick=${atualizar}>${S.atualizando ? html`<${Roda} /> Baixando…` : 'Atualizar o Bento (' + S.nova + ')'}</button>`}
     <label class="busca"><${Ic} n="search" t=${14} /><input placeholder="Buscar conversas" value=${S.busca} onInput=${e => muda({ busca: e.target.value })} /></label>
     <nav>${['Todas', 'Esperando', 'Trabalhando'].map((t, i) => html`<button class=${S.filtro === i ? 'on' : ''} onClick=${() => muda({ filtro: i })}>${t}</button>`)}</nav>
     <div class="rola">${l.map(c => html`<${Linha} key=${c.id} c=${c} />`)}${!l.length && html`<p class="nada">${S.filtro || b ? 'Nada por aqui' : 'Nenhuma conversa ainda'}</p>`}</div>
-    ${S.desfazer && html`<div class="desfazer"><span class="ok"><${Ic} n="circle-check" /></span><span>${S.desfazer.title} concluída</span><button onClick=${() => chamar('desfazer')}>Desfazer</button></div>`}
+    ${S.desfazer && html`<div class="desfazer"><span class="ok"><${Ic} n="circle-check" /></span><span>${S.desfazer.title} arquivada</span><button onClick=${() => chamar('desfazer')}>Desfazer</button></div>`}
   </aside>`
 }
 
@@ -196,7 +235,7 @@ function Grupo({ r, c, u }) {
     })}</div>`
   }
   const bs = r.bits.filter(b => b.tipo === 'text' || b.tipo === 'ask')
-  return html`<div class="grupo dele"><span class="avatar mini"><${Sushi} id=${c.sushiId} w=${17} /></span><div class="pilha">${r.bits.map(b => {
+  return html`<div class="grupo dele"><span class="avatar mini"><${Rosto} c=${c} w=${17} /></span><div class="pilha">${r.bits.map(b => {
     const pos = (b === bs[0] ? 'ini ' : '') + (b === r.bits.at(-1) ? 'fim' : '')
     return b.tipo === 'text' ? html`<${Texto} key=${b.id} b=${b} pos=${pos} c=${c} u=${u} />` : b.tipo === 'ask' ? html`<${Pergunta} key=${b.id} it=${b.it} pos=${pos} />` : html`<${Cartao} key=${b.id} b=${b} u=${u} />`
   })}</div></div>`
@@ -373,7 +412,7 @@ function Trilha() {
   const soma = i => i.reduce((a, c) => a + c.datas.length, 0), d0 = d => new Date(d).setHours(0, 0, 0, 0)
   const rev = [...m.values()].filter(c => [1, 3, 7].includes(Math.round((d0(Date.now()) - d0(c.datas[0])) / 864e5))).slice(0, 3)
   return html`<main class="trilha"><header><h1>Trilha</h1><span>o que tu aprendeu fazendo</span><i class="mola" />${ls.length > 0 && html`<em><b>${ls.length}</b> conversas</em><em><b>${m.size}</b> conceitos</em>`}</header>
-    ${!ls.length ? html`<div class="vazio"><${Ic} n="graduation-cap" t=${34} /><b>Ainda nada por aqui</b><p>Quando tu conclui uma conversa com passos, o Bento resume o que rolou e os conceitos aparecem aqui. Nos passos, clica em "Por quê?".</p></div>` : html`<div class="rola">
+    ${!ls.length ? html`<div class="vazio"><${Ic} n="graduation-cap" t=${34} /><b>Ainda nada por aqui</b><p>Quando tu arquiva uma conversa com passos, o Bento resume o que rolou e os conceitos aparecem aqui. Nos passos, clica em "Por quê?".</p></div>` : html`<div class="rola">
       ${rev.length > 0 && html`<h2><${Ic} n="rotate-cw" /> Revisar hoje</h2><div class="cards">${rev.map(c => html`<div class="card"><small class="lac">${c.cat.toUpperCase()}</small><b>${c.nome}</b><p>${[...c.ex].at(-1)}</p><small>visto ${T.relativo(c.datas[0])}</small></div>`)}</div>`}
       <h2><${Ic} n="layout-grid" /> Por assunto</h2><div class="cards">${[...cats].sort((a, b) => soma(b[1]) - soma(a[1])).map(([nome, itens]) => { const [t, p, cor] = nivel(soma(itens)); return html`<div class="card"><div class="topo"><b>${nome}</b><span class="nivel" style=${{ color: cor }}>${[0, 1, 2].map(i => html`<i style=${{ background: i < p ? cor : 'var(--line)' }} />`)}${t}</span></div>
         ${itens.sort((a, b) => b.datas.length - a.datas.length).slice(0, 8).map(c => { const ab = abertosTr.has(c.k); return html`<button class=${'conceito' + (ab ? ' ab' : '')} onClick=${() => { ab ? abertosTr.delete(c.k) : abertosTr.add(c.k); setLs([...ls]) }}><div>${c.nome}<small>${c.datas.length}×</small></div>${ab && html`<p>${[...c.ex].slice(0, 3).join('\n')}</p><small>em ${[...c.pastas].slice(0, 4).join(', ')} · último ${T.relativo(c.datas.at(-1))}</small>`}</button>` })}${itens.length > 8 && html`<small>+${itens.length - 8} conceitos</small>`}</div>` })}</div>
@@ -404,6 +443,7 @@ function Ajustes() {
       <div class="chave"><span>Fonte</span><select value=${v.fontFamily} onChange=${e => ajusta({ fontFamily: e.target.value })}>${['Cascadia Mono', 'Cascadia Code', 'Consolas', 'Departure Mono', 'Monocraft', 'JetBrains Mono'].map(f => html`<option value=${f}>${f}</option>`)}</select></div>
       <${Regua} k="fontSize" t="Tamanho" min="8" max="32" f=${x => x + ' px'} /><${Regua} k="padding" t="Margem" min="0" max="28" f=${x => x + ' px'} />
       <div class="chave"><span>Cursor</span><${Seg} v=${v.cursor} op=${[['block', 'Bloco'], ['bar', 'Barra'], ['underline', 'Sublinhado']]} f=${k => ajusta({ cursor: k })} /></div><${Chave} k="cursorBlink" t="Piscar" /></div>
+    <h2>Clientes</h2><div class="card"><div class="chave"><span>Logos e cores<small>${S.clientes.length ? S.clientes.length + ' cadastrados' : 'Escolhe o arquivo clientes.json'}</small></span><button class="pil" onClick=${async () => { const l = await chamar('importarClientes'); if (l) muda({ clientes: l }); else if (l === false) toast('Esse arquivo não é a lista de clientes') }}>Importar</button></div></div>
     <h2>Ajuda</h2><div class="card"><div class="chave"><span>Tutorial<small>O passo a passo que aparece na primeira vez</small></span><button class="pil" onClick=${() => muda({ ajustes: false, tutorial: true, tutPasso: 0 })}>Ver tutorial</button></div></div>
     <p class="versao">Bento ${ver?.app || ''}</p></div></div></div>`
 }
@@ -456,7 +496,7 @@ function App() {
       ${!S.login && html`<div class="entrar"><${Ic} n="log-in" /><span><b>Entra na tua conta do Claude pra começar</b><small>Abre um terminal e o navegador. É só na primeira vez.</small></span><button class="pil pri" onClick=${() => mandar('pty:abrir', { tipo: 'login' })}>Entrar</button></div>`}
       <div class="topoUso"><${Uso} /></div>
       ${S.trilha ? html`<${Trilha} />` : c ? html`<${Conversa} key=${c.id} c=${c} />` : html`<main class="vazio"><${Sushi} id="onigiri" w=${64} /><p>Nenhuma conversa aberta</p><button class="pil pri" onClick=${nova}>Nova conversa</button></main>`}</div>`}
-    ${S.ajustes && html`<${Ajustes} />`}${S.tutorial && html`<${Tutorial} />`}${S.toast && html`<div class="toast">${S.toast}</div>`}</div>${S.menu && html`<div style=${p}><${Menu} /></div>`}`
+    ${S.arquivo && html`<${Arquivadas} />`}${S.ajustes && html`<${Ajustes} />`}${S.tutorial && html`<${Tutorial} />`}${S.toast && html`<div class="toast">${S.toast}</div>`}</div>${S.menu && html`<div style=${p}><${Menu} /></div>`}`
 }
 
 // atalhos (Ctrl no Windows, ⌘ no Mac). Sem Ctrl+Alt: no teclado ABNT isso é o AltGr
@@ -472,6 +512,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (S.menu) return muda({ menu: null })
     if (S.ajustes) return muda({ ajustes: false })
+    if (S.arquivo) return muda({ arquivo: null })
     if (dit.estado === 'gravando') return cancelaDit()
     const c = atual()
     if (c && !e.defaultPrevented && e.target.tagName !== 'INPUT' && (c.state === 'working' || c.state === 'attention') && !ui(c.id).texto) chamar('interromper', c.id)
@@ -499,4 +540,7 @@ muda({ ordem: convs.map(c => c.id), sel: selecionada, v: prefs, tutorial: !prefs
 focar()
 chamar('logado').then(ok => { muda({ login: ok !== false }); lerUso() })
 setInterval(lerUso, 180000)
+chamar('clientes').then(clientes => muda({ clientes }))
+procurar()
+setInterval(procurar, 18e5)
 setInterval(pinta, 60000)

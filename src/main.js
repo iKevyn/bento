@@ -12,6 +12,9 @@ const professor = require('./professor')
 const ditado = require('./ditado')
 const uso = require('./uso')
 const terminal = require('./terminal')
+const atualizar = require('./atualizar')
+const clientes = require('./clientes')
+const arquivo = require('./arquivo')
 
 let janela, saindo = false
 const UI = path.join(__dirname, '..', 'ui')
@@ -109,6 +112,24 @@ const acoes = {
   transcrever: (_e, wav) => ditado.transcrever(wav),
   link: (_e, u) => abrirLink(u),
   logado: () => amb.logado(),
+  clientes: () => clientes.ler(),
+  importarClientes: async () => {
+    const r = await dialog.showOpenDialog(janela, { properties: ['openFile'], filters: [{ name: 'clientes.json', extensions: ['json'] }] })
+    if (r.canceled) return null
+    try { return clientes.importar(r.filePaths[0]) } catch { return false }
+  },
+  arquivadas: () => arquivo.listar(),
+  retomar: (_e, id) => loja.retomar(id),
+  apagarArquivada: (_e, id) => arquivo.tirar(id),
+  procurarAtualizacao: () => app.isPackaged ? atualizar.procurar(app.getVersion()).catch(() => null) : null,
+  atualizar: async () => {
+    try {
+      const dir = await atualizar.baixar(prefs.pasta)
+      if (!podeSair()) return 'cancelado'
+      atualizar.trocar(dir); app.quit()
+      return 'ok'
+    } catch (e) { console.error(e); return e.message }
+  },
   versoes: async () => ({ app: app.getVersion(), claude: await amb.versao(), doPacote: amb.claudeDoPacote() }),
   uso: async () => {
     const out = await amb.perguntar('/usage', 'haiku'), sessao = uso.ler(out, 'Current session')

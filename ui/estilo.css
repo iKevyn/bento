@@ -127,3 +127,8 @@ kbd.tk { font-weight: 600; color: var(--ink); background: var(--panel2); border:
 @keyframes tOnda { from { box-shadow: 0 0 0 0 var(--lacca) } to { box-shadow: 0 0 0 9px transparent } }
 .tMos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 330px } .tMos div { height: 68px; border-radius: 12px; background: var(--win); border: 1px solid var(--line); padding: 8px; font-size: 11px; font-weight: 600; display: flex; gap: 6px } .tMos div.sel { border: 2px solid var(--lacca) } .tMos i { width: 8px; height: 8px; border-radius: 9px; margin-top: 4px; flex: none }
 .tTrilha { display: flex; flex-direction: column; gap: 6px; width: 300px } .tTrilha div { background: var(--win); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 12px; display: flex; justify-content: space-between }
+
+img.logo { image-rendering: auto; border-radius: 30%; object-fit: cover }
+.l1 b.marcado { color: color-mix(in srgb, var(--marca) 45%, var(--ink)) }
+.atualizar { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 0 14px 10px; padding: 8px; border-radius: 99px; background: var(--lacca); color: #fff; font-weight: 600; font-size: 12px; flex: none }
+.acoes { margin: 0 8px 8px 66px; font-size: 12px } .acoes b, .acoes code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .acoes code { color: var(--mute) } .acoes > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px }

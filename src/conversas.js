@@ -9,6 +9,7 @@ const amb = require('./ambiente')
 const { descrever, tituloPergunta, umaLinha, base } = require('./descrever')
 const sugestor = require('./sugestor')
 const professor = require('./professor')
+const arquivo = require('./arquivo')
 
 const NOMES = { onigiri: 'Onigiri', salmao: 'Nigiri de salmão', maguro: 'Maguro', tamago: 'Tamago', ebi: 'Ebi', maki: 'Maki',
   kappa: 'Kappamaki', uramaki: 'Uramaki', temaki: 'Temaki', sashimi: 'Sashimi', gunkan: 'Gunkan de ikura', wasabi: 'Wasabi' }
@@ -460,6 +461,10 @@ const loja = {
   concluir(id) {
     const c = this.achar(id)
     if (!c) return
+    // só sai da lista depois de gravada; conversa vazia não tem o que guardar
+    if (c.items.length || c.sessionId) {
+      try { arquivo.guardar(c.salvo) } catch (e) { c.por({ kind: 'note', text: 'Não consegui arquivar: ' + e.message }); return }
+    }
     const i = this.apagar(id)
     c.state = 'idle'
     this.desfeito = { c, i }
@@ -478,7 +483,22 @@ const loja = {
     this.lista.splice(Math.min(i, this.lista.length), 0, c)
     ui.mandar('conversa', { ...c.meta, mudou: c.items })
     ui.mandar('desfazer', null)
-    this.selecionar(c.id); this.salvar()
+    this.selecionar(c.id); this.salvarJa()
+    arquivo.tirar(c.id)
+  },
+
+  retomar(id) {
+    if (this.desfeito?.c.id === id) return this.desfazer()
+    if (!this.achar(id)) {
+      const s = arquivo.ler(id)
+      if (!s) return
+      const c = new Conversa(s)
+      this.lista.push(c)
+      ui.mandar('conversa', { ...c.meta, mudou: c.items })
+    }
+    this.selecionar(id); this.salvarJa()
+    // apaga o arquivo só depois que a conversa voltou pro conversas.json
+    if (prefs.ler('conversas.json')?.some(c => c.id === id)) arquivo.tirar(id)
   },
 
   salvar() { this.relogioSalvar ??= setTimeout(() => this.salvarJa(), 800) },

@@ -1,7 +1,7 @@
 {
   "name": "bento",
   "productName": "Bento",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Bento: conversas com o Claude Code, estilo app de mensagens",
   "author": "Kevyn",
   "private": true,
