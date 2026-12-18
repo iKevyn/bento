@@ -4,3 +4,6 @@ deps/
 dist/
 .DS_Store
 CONTINUAR.md
+linux/web/
+linux/src-tauri/target/
+linux/src-tauri/gen/

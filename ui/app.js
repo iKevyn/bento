@@ -13,7 +13,7 @@ const tecla = s => MAC ? String(s).replace(/Ctrl\+Shift\+/g, '⇧⌘').replace(/
 
 // estado
 
-const S = { nova: null, atualizando: false, clientes: [], arquivo: null, tutorial: false, tutPasso: 0, convs: new Map(), ordem: [], sel: null, v: null, busca: '', filtro: 0, mosaico: false, trilha: false, ajustes: false, menu: null, renomeando: null, desfazer: null, uso: null, login: true, toast: null }
+const S = { nova: null, atualizando: false, clientes: [], arquivo: null, tutorial: false, tutPasso: 0, convs: new Map(), ordem: [], sel: null, v: null, busca: '', filtro: 0, trilha: false, central: { msgs: [], pensando: false }, historico: false, sobre: null, edicao: {}, zap: null, zapAberto: false, ajustes: false, menu: null, renomeando: null, desfazer: null, uso: null, login: true, toast: null }
 let agendado
 const pinta = () => { agendado ??= requestAnimationFrame(() => { agendado = null; render(html`<${App} />`, document.getElementById('app')) }) }
 const muda = o => { Object.assign(S, o); pinta() }
@@ -22,7 +22,7 @@ const atual = () => S.convs.get(S.sel)
 const rascunhos = new Map() // texto, citação e o que está aberto, por conversa
 const ui = id => { if (!rascunhos.has(id)) rascunhos.set(id, { texto: '', cita: null, abertos: new Set(), linhas: 30, foco: null }); return rascunhos.get(id) }
 const ajusta = p => { Object.assign(S.v, p); pinta(); chamar('prefs', p) }
-const focar = () => setTimeout(() => (document.querySelector('.tile.sel textarea') || document.querySelector('textarea'))?.focus(), 40)
+const focar = () => setTimeout(() => (document.querySelector('.cartaoConv .compor textarea') || document.querySelector('.centralCampo textarea'))?.focus(), 40)
 const seleciona = id => { S.trilha = false; if (id !== S.sel) { S.sel = id; chamar('selecionar', id) } pinta() }
 const nova = async () => { S.trilha = false; S.filtro = 0; S.busca = ''; S.sel = await chamar('nova'); pinta(); focar() }
 const toast = t => { muda({ toast: t }); clearTimeout(toast.t); toast.t = setTimeout(() => muda({ toast: null }), 3500) }
@@ -46,7 +46,8 @@ ouvir('prefs', v => muda({ v }))
 ouvir('som', n => tocar(n, S.v))
 ouvir('semLogin', () => muda({ login: false }))
 ouvir('login', ok => { muda({ login: ok !== false }); if (ok) lerUso() })
-ouvir('trilha', () => muda({ trilha: true, mosaico: false }))
+ouvir('trilha', () => muda({ trilha: true, sel: null }))
+ouvir('central', c => muda({ central: c }))
 sistema.addEventListener('change', pinta)
 
 let lendo
@@ -114,42 +115,12 @@ const previa = c => {
   return !l ? 'Conversa nova' : l.kind === 'user' ? 'Você: ' + T.linha(l.text) : l.kind === 'text' ? T.linha(l.text).replace(/\*\*|`/g, '') : l.title || ''
 }
 const menuConv = c => [
-  { t: 'Renomear', f: () => muda({ renomeando: c.id, mosaico: false }) },
+  { t: 'Renomear', f: () => muda({ renomeando: c.id, sel: c.id }) },
   { t: 'Abrir pasta', f: () => chamar('mostrarPasta', c.id) },
   c.sessionId && { t: 'Continuar no terminal', f: async () => { if (!await chamar('noTerminal', c.id)) toast('Espera ele terminar pra continuar no terminal') } },
   { t: 'Arquivar', k: 'Ctrl+W', f: () => chamar('concluir', c.id) }, '-',
   { t: 'Apagar conversa', mal: true, f: () => chamar('apagar', c.id) }]
 
-function Linha({ c }) {
-  const pend = c.items.filter(i => i.kind === 'ask' && !i.answer).length
-  const nome = e => {
-    if (e.key && e.key !== 'Enter' && e.key !== 'Escape') return
-    if (S.renomeando !== c.id) return
-    const t = e.target.value.trim()
-    muda({ renomeando: null })
-    if (e.key !== 'Escape' && t && t !== c.title) chamar('renomear', c.id, t)
-  }
-  return html`<div class=${'linha' + (c.id === S.sel && !S.trilha ? ' sel' : '')} onClick=${() => { seleciona(c.id); if (S.renomeando !== c.id) focar() }} onContextMenu=${e => abreMenu(e, menuConv(c))}>
-    <${Avatar} c=${c} />
-    <div class="corpo"><div class="l1">${S.renomeando === c.id ? html`<input class="nome" value=${c.title} ref=${e => { if (e && !e.ja) { e.ja = 1; setTimeout(() => { e.focus(); e.select() }, 60) } }} onKeyDown=${nome} onBlur=${nome} />` : html`<b style=${{ '--marca': marca(c.title)?.cor }} class=${marca(c.title)?.cor ? 'marcado' : ''}>${c.title}</b>`}
-      <time class=${c.unread || c.state === 'attention' ? 'novo' : ''}>${T.quando(c.updated)}</time></div>
-      <div class="l2">${c.state === 'working' ? html`<span class="amb"><${Verbo} id=${c.id} /></span>` : html`<span>${previa(c)}</span>`}
-        ${pend ? html`<em>${pend}</em>` : c.unread || c.state === 'done' ? html`<span class="ok"><${Ic} n="check" t=${13} /></span>` : ''}</div></div>
-    <${Bt} n="check" dica="Arquivar (Ctrl+W)" c="concluir" onClick=${e => { e.stopPropagation(); chamar('concluir', c.id) }} />
-  </div>
-  ${c.id !== S.sel && html`<${Acoes} c=${c} />`}
-  ${c.agents.length > 0 && (c.id === S.sel || c.agents.some(a => a.status === 'running')) && html`<button class="subs" title="Ver os agentes lado a lado" onClick=${() => { seleciona(c.id); ajusta({ mosaicAgents: true }); muda({ mosaico: true }) }}>
-    ${c.agents.slice(-6).map(a => html`<span key=${a.id}><i class=${a.status} />${a.name}</span>`)}</button>`}`
-}
-
-// pedido de permissão ou pergunta se resolve na própria lista
-function Acoes({ c }) {
-  const a = c.items.find(i => i.kind === 'ask' && !i.answer && i.requestId)
-  if (!a) return null
-  const ops = a.options || []
-  return html`<div class="acoes"><b>${a.title}</b>${!a.isQuestion && a.detail && html`<code>${a.detail}</code>`}
-    <div>${ops.map((o, n) => html`<button class=${'pil' + (n ? '' : ' pri')} title=${o.detail || o.label} onClick=${() => chamar('responder', c.id, a.id, o.label)}>${o.label}</button>`)}</div></div>`
-}
 
 async function verArquivo() { muda({ arquivo: { itens: await chamar('arquivadas'), busca: '' } }) }
 function Arquivadas() {
@@ -169,25 +140,6 @@ async function atualizar() {
   if (r !== 'ok') { muda({ atualizando: false }); if (r !== 'cancelado') toast('Não consegui atualizar: ' + r) }
 }
 const procurar = async () => { const v = await chamar('procurarAtualizacao'); if (v) muda({ nova: v }) }
-
-function Lateral() {
-  const b = S.busca.toLowerCase()
-  const l = lista().filter(c => (S.filtro === 0 || c.state === (S.filtro === 1 ? 'attention' : 'working')) && (!b || (c.title + ' ' + c.pasta).toLowerCase().includes(b)))
-  return html`<aside>
-    <header><h1>Bento</h1>
-      <${Bt} n="ellipsis" dica="Mosaico, Trilha, terminal e ajustes" c="cheio" onClick=${e => deBotao(e, [
-        { t: 'Mosaico', k: 'Ctrl+Shift+M', f: () => muda({ mosaico: true }) }, { t: S.trilha ? 'Fechar Trilha' : 'Trilha', k: 'Ctrl+Shift+L', f: () => muda({ trilha: !S.trilha }) }, '-',
-        { t: 'Arquivadas', f: verArquivo }, '-',
-        { t: 'Terminal', k: 'Ctrl+Shift+T', f: () => mandar('pty:abrir', { tipo: 'shell' }) }, { t: 'Terminal com Claude', f: () => mandar('pty:abrir', { tipo: 'claude' }) }, '-',
-        { t: escuro(S.v) ? 'Modo claro' : 'Modo escuro', k: 'Ctrl+Shift+D', f: alternaModo }, { t: 'Ajustes', k: 'Ctrl+,', f: () => muda({ ajustes: true }) }])} />
-      <${Bt} n="plus" dica="Nova conversa (Ctrl+N)" c="pri" onClick=${nova} /></header>
-    ${S.nova && html`<button class="atualizar" disabled=${S.atualizando} onClick=${atualizar}>${S.atualizando ? html`<${Roda} /> Baixando…` : 'Atualizar o Bento (' + S.nova + ')'}</button>`}
-    <label class="busca"><${Ic} n="search" t=${14} /><input placeholder="Buscar conversas" value=${S.busca} onInput=${e => muda({ busca: e.target.value })} /></label>
-    <nav>${['Todas', 'Esperando', 'Trabalhando'].map((t, i) => html`<button class=${S.filtro === i ? 'on' : ''} onClick=${() => muda({ filtro: i })}>${t}</button>`)}</nav>
-    <div class="rola">${l.map(c => html`<${Linha} key=${c.id} c=${c} />`)}${!l.length && html`<p class="nada">${S.filtro || b ? 'Nada por aqui' : 'Nenhuma conversa ainda'}</p>`}</div>
-    ${S.desfazer && html`<div class="desfazer"><span class="ok"><${Ic} n="circle-check" /></span><span>${S.desfazer.title} arquivada</span><button onClick=${() => chamar('desfazer')}>Desfazer</button></div>`}
-  </aside>`
-}
 
 // balões
 
@@ -326,7 +278,7 @@ function Campo({ c, u }) {
 const NIVEIS = { low: 'Baixo', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto', max: 'Máximo' }
 const modelo = m => m ? m.replace('claude-', '').replace(/\[.*\]/, '').replace(/-/g, ' ').replace(/(\d) (\d)\b/g, '$1.$2').replace(/\b[a-z]/g, x => x.toUpperCase()) : ''
 
-function Conversa({ c, tile, num }) {
+function Conversa({ c, tile, fechar }) {
   const u = ui(c.id), ref = useRef(), fim = useRef(true), [larg, setLarg] = useState(9999), caixa = useRef()
   const dias = useMemo(() => T.montar(c.items), [c.items]), total = dias.reduce((a, d) => a + d.rows.length, 0), vis = T.ultimas(dias, u.linhas)
   const tools = c.items.some(i => i.kind === 'tool'), ult = c.items.at(-1)
@@ -342,12 +294,13 @@ function Conversa({ c, tile, num }) {
   const i = c.title.indexOf(' · ')
   return html`<main class=${'conv' + (tile ? ' mini' : '')} onDragOver=${e => e.preventDefault()} onDrop=${e => { e.preventDefault(); const f = [...e.dataTransfer.files].map(caminho).filter(Boolean); if (f.length) anexa(u, f) }}>
     <header onContextMenu=${e => abreMenu(e, menuConv(c))}><${Avatar} c=${c} t=${tile ? 30 : 40} />
-      ${tile ? html`<div class="tit">${i > 0 && html`<small>${c.title.slice(0, i)}</small>`}<b>${i > 0 ? c.title[i + 3].toUpperCase() + c.title.slice(i + 4) : c.title}</b></div>
+      ${S.renomeando === c.id ? html`<div class="tit"><input class="nome" defaultValue=${c.title} ref=${e => { if (e && !e.ja) { e.ja = 1; setTimeout(() => { e.value = c.title; e.focus(); e.select() }, 60) } }} onKeyDown=${e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.stopPropagation(); muda({ renomeando: null }) } }} onBlur=${e => { const v = e.target.value.trim(); if (S.renomeando !== c.id) return; muda({ renomeando: null }); if (v && v !== c.title) chamar('renomear', c.id, v) }} /></div>`
+      : tile ? html`<div class="tit">${i > 0 && html`<small>${c.title.slice(0, i)}</small>`}<b>${i > 0 ? c.title[i + 3].toUpperCase() + c.title.slice(i + 4) : c.title}</b></div>
         ${c.state === 'working' ? html`<span class="estado"><${Verbo} id=${c.id} /></span>` : c.state === 'attention' ? html`<span class="estado att"><${Ic} n="hand" t=${12} /> precisa de você</span>` : c.state === 'done' ? html`<span class="estado fim"><${Ic} n="check" t=${12} /> terminou</span>` : ''}`
       : html`<div class="tit"><b>${c.title}</b><span>${c.state === 'working' ? html`<span class="amb digi">digitando…</span>` : html`<span class=${st[0]}>${st[1]}</span><span title=${c.cwd}>${c.items.length ? ' · ' + c.pasta : ''}${c.model ? ' · ' + modelo(c.model) : ''}</span>`}</span></div>`}
       ${!c.items.length && html`<button class="chip" title=${c.cwd} onClick=${() => chamar('pasta', c.id)}><${Ic} n="folder" t=${13} /> ${c.pasta}</button>`}
       ${(!tile || !c.items.length) && html`<button class="chip" title="Nível de raciocínio" onClick=${e => deBotao(e, [...Object.entries(NIVEIS).map(([k, t]) => ({ t, ok: (c.effort || 'medium') === k, f: () => chamar('raciocinio', c.id, k) })), '-', { info: 'Vale a partir da próxima mensagem' }])}>Raciocínio ${NIVEIS[c.effort || 'medium'].toLowerCase()}</button>`}
-      ${tile && num && html`<kbd>${tecla('Ctrl ' + num)}</kbd>`}
+      ${fechar && html`<${Bt} n="panel-right" dica="Passos" c="cheio" onClick=${() => { u.mostra = !u.mostra; pinta() }} /><${Bt} n="x" dica="Fechar (Esc)" c="cheio" onClick=${fechar} />`}
       ${!tile && tools && html`<${Bt} n="panel-right" dica=${S.v.showSteps ? 'Esconder passos' : 'Mostrar passos'} c=${'cheio' + (S.v.showSteps ? ' lac' : '')} onClick=${() => ajusta({ showSteps: !S.v.showSteps })} />`}</header>
     <div class="meio" ref=${caixa}><div class="coluna" style=${{ backgroundImage: papel(c.sushiId, escuro(S.v)) }}>
       <div class="msgs" ref=${ref} onScroll=${e => { const r = e.currentTarget; fim.current = r.scrollHeight - r.scrollTop - r.clientHeight < 100 }}>
@@ -355,44 +308,165 @@ function Conversa({ c, tile, num }) {
         ${total > u.linhas && html`<button class="pil antigas" onClick=${antigas}>Ver mensagens anteriores</button>`}
         ${vis.map(d => html`<section key=${d.dia}><div class="dia"><span>${T.diaNome(d.dia)}</span></div>${d.rows.map(r => html`<${Grupo} key=${r.id} r=${r} c=${c} u=${u} />`)}</section>`)}
         ${digitando && html`<div class="grupo dele"><span class="avatar mini"><${Sushi} id=${c.sushiId} w=${17} anima="trab" /></span><div class="balao dele ini fim pontos"><i /><i /><i /></div></div>`}</div>
-      <${Campo} c=${c} u=${u} /></div>
+      <${Falta} c=${c} /><${Campo} c=${c} u=${u} /></div>
       ${passos && html`<${Passos} c=${c} u=${u} fechar=${tile && (() => { u.mostra = false; pinta() })} />`}</div></main>`
 }
 
-// mosaico
+// bolhas (porte da CentralView): uma bolha = uma conversa; quem precisa de você desce pra perto do campo
 
-function ativos() {
-  const l = lista()
-  let a = l.filter(c => c.rodando || c.state !== 'idle' || c.unread)
-  if (a.length < 2) return l.slice(0, 4)
-  if (atual() && !a.includes(atual())) a = [atual(), ...a]
-  return a.slice(0, 6)
+const ESTADO = { precisa: 'Precisa de ti', andando: 'Andando', esperando: 'Esperando', pronto: 'Pronto' }
+const DIAM = { precisa: 124, andando: 104, esperando: 94, pronto: 80 }
+/** número fixo de 0 a 1 tirado do id: cada bolha tem seu cantinho e seu ritmo */
+const sorte = (id, n) => { let h = 2166136261 ^ (n * 7919); for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 8) % 1000) / 999 }
+const chama = c => c.estadoC === 'precisa' || (c.estadoC === 'pronto' && c.unread)
+const abre = id => { S.trilha = false; muda({ historico: false, sobre: null }); seleciona(id); focar() }
+const fecha = () => { S.sel = null; chamar('selecionar', null); pinta() }
+
+function espalha(b, W, H) {
+  const r = new Map(), n = b.length
+  if (!n) return r
+  const cols = Math.min(n, Math.max(1, Math.min(Math.floor(W / 170), Math.ceil(Math.sqrt(n * W / H))))), linhas = Math.ceil(n / cols)
+  const cw = Math.min(W / cols, 260), ch = Math.min(H / linhas, 250), topo = (H - ch * linhas) / 2
+  b.forEach((c, i) => {
+    const l = Math.floor(i / cols), na = Math.min(cols, n - l * cols), esq = (W - cw * na) / 2
+    const onda = linhas === 1 || cols > 1 ? (i % 2 ? 1 : -1) * Math.min(ch * .1, 22) : 0
+    r.set(c.id, [esq + cw * (i % cols + .5) + (sorte(c.id, 1) * 2 - 1) * (Math.max(cw - 160, 0) / 2 + 10), topo + ch * (l + .5) + (sorte(c.id, 2) * 2 - 1) * (Math.max(ch - 185, 0) / 2 + 8) + onda])
+  })
+  // o sorteio deixa solto, mas o conjunto fica sempre no meio da janela
+  const xs = [...r.values()].map(p => p[0]), ys = [...r.values()].map(p => p[1]), dx = W / 2 - (Math.min(...xs) + Math.max(...xs)) / 2, dy = H / 2 - (Math.min(...ys) + Math.max(...ys)) / 2
+  for (const p of r.values()) { p[0] += dx; p[1] += dy }
+  return r
 }
-const cliente = c => { const i = c.title.indexOf(' · '); return i < 0 ? c.id : c.title.slice(0, i).toLowerCase().trim() }
-const Quadro = ({ c, cor, num, sel }) => html`<div class=${'tile ' + c.state + (sel ? ' sel' : '')} style=${paleta(escuro(S.v), cor)} onMouseDownCapture=${() => seleciona(c.id)}><${Conversa} c=${c} tile num=${num} /></div>`
-
-const tempo = a => { const s = Math.floor(((a.end || Date.now()) - a.start) / 1000); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm' + String(s % 60).padStart(2, '0') }
-const abertosAg = new Set()
-function Agente({ c, a }) {
-  const ab = abertosAg.has(a.id), [tudo, setTudo] = useState(false), [, f] = useState(0), n = Math.max(a.steps.length, a.toolUses)
-  useEffect(() => { if (a.status !== 'running') return; const t = setInterval(() => f(x => x + 1), 1000); return () => clearInterval(t) }, [a.status])
-  const agora = a.status === 'running' ? (a.steps.at(-1)?.title || 'começando') + '…' : a.status === 'done' ? T.linha(a.summary || 'pronto') : a.status === 'failed' ? 'falhou ' + T.linha(a.summary) : 'parou'
-  return html`<div class=${'agente ' + a.status + (ab ? ' ab' : '') + (a.seen ? '' : ' novo')}><button title=${T.linha(a.prompt || a.name)} onClick=${() => { chamar('agenteVisto', c.id, a.id); ab ? abertosAg.delete(a.id) : abertosAg.add(a.id); pinta() }}>
-      ${a.status === 'running' ? html`<${Roda} />` : html`<${Ic} n=${{ done: 'circle-check', failed: 'triangle-alert', stopped: 'circle-stop' }[a.status]} t=${13} />`}<b>${a.name}</b><span>${agora}</span><code>${tempo(a)}</code><${Ic} n=${ab ? 'chevron-down' : 'chevron-right'} t=${12} /></button>
-    ${ab && html`<div class="hist">${a.steps.length > 12 && html`<small>+${a.steps.length - 12} anteriores</small>`}${a.steps.slice(-12).map((s, i) => html`<p><code>${Math.max(0, a.steps.length - 12) + i + 1}</code>${s.title}</p>`)}
-      ${a.status !== 'running' && a.summary && !tudo && html`<div class="sum">${T.linha(a.summary)}</div>`}${tudo && html`<div class="sum tudo">${a.summary || a.lastText || 'Ainda trabalhando…'}${a.prompt && html`<hr /><b>Pedido</b>${'\n' + a.prompt}`}</div>`}
-      <footer>${n === 1 ? '1 passo' : n + ' passos'}${a.tokens > 999 ? ` · ${Math.floor(a.tokens / 1000)}k tokens` : ''}<button onClick=${() => setTudo(!tudo)}>${tudo ? 'Ver menos' : 'Ver tudo'}</button></footer></div>`}</div>`
+function lugares(b, W, H) {
+  const perto = b.filter(chama)
+  if (!perto.length) return espalha(b, W, H)
+  const cols = Math.max(1, Math.min(perto.length, Math.floor(W / 240))), linhas = Math.ceil(perto.length / cols), resto = b.filter(c => !chama(c))
+  const ch = Math.min(220, H / (linhas + (resto.length ? 1 : 0))), cw = Math.min(W / cols, 250)
+  const r = espalha(resto, W, Math.max(H - ch * linhas, 1))
+  perto.forEach((c, i) => { const l = Math.floor(i / cols), na = Math.min(cols, perto.length - l * cols); r.set(c.id, [(W - cw * na) / 2 + cw * (i % cols + .5), H - ch * (linhas - l - .5) - 12]) })
+  return r
 }
 
-function Mosaico() {
-  const l = ativos(), ag = S.v.mosaicAgents && atual(), c = atual(), n = Math.max(1, l.length), cols = n === 1 ? 1 : n === 3 ? 3 : n <= 4 ? 2 : 3, cores = {}
-  for (const x of l) cores[cliente(x)] ??= x.sushiId
-  const run = c?.agents.filter(a => a.status === 'running').length
-  return html`<div class="mosaico"><header><b>${ag ? c.title : 'Mosaico'}</b><span>${ag ? c.agents.length ? `${c.agents.length} ${c.agents.length === 1 ? 'agente' : 'agentes'}${run ? ` · ${run} rodando` : ''}` : 'nenhum agente ainda' : l.length === 1 ? '1 conversa' : l.length + ' conversas'}</span><i class="mola" />
-      <${Uso} curta /><div class="seg">${['Conversas', 'Agentes'].map((t, i) => html`<button class=${!!S.v.mosaicAgents === !!i ? 'on' : ''} onClick=${() => ajusta({ mosaicAgents: !!i })}><${Ic} n=${i ? 'users' : 'layout-grid'} t=${13} /> ${t}</button>`)}</div>
-      <button class="pil" onClick=${nova}><${Ic} n="plus" t=${13} /> Nova</button><button class="pil pri" title=${tecla('Voltar pra lista (Ctrl+Shift+M)')} onClick=${() => muda({ mosaico: false })}><${Ic} n="columns-2" t=${13} /> Sair</button></header>
-    ${ag ? html`<div class="comAgentes"><${Quadro} key=${c.id} c=${c} cor=${c.sushiId} sel /><div class="agentes">${c.agents.length ? c.agents.map(a => html`<${Agente} key=${a.id} c=${c} a=${a} />`) : html`<p>Quando o Claude chamar ajudantes, eles aparecem aqui</p>`}</div></div>`
-      : html`<div class="grade" style=${{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>${l.map((x, i) => html`<${Quadro} key=${x.id} c=${x} cor=${cores[cliente(x)]} num=${i + 1} sel=${x.id === S.sel} />`)}</div>`}</div>`
+let esperaHover
+function passou(c, dentro) {
+  clearTimeout(esperaHover)
+  if (!dentro) { if (S.sobre === c.id) muda({ sobre: null }); return }
+  esperaHover = setTimeout(() => { muda({ sobre: c.id }); chamar('resumir', c.id) }, 450)
+}
+
+const fala = c => c.state === 'working' ? 'digitando…' : c.estadoC === 'precisa' ? c.falta?.length ? 'Posso mandar?' : c.respondeu ? 'Responderam' : 'Preciso de ti'
+  : c.estadoC === 'andando' ? 'Fazendo…' : c.estadoC === 'esperando' ? 'Esperando' : c.unread ? 'Terminei' : ''
+
+function Bolha({ c, escala, parada, x, y }) {
+  const m = marca(c.title), d = DIAM[c.estadoC] * escala, f = fala(c), i = c.title.indexOf(' · ')
+  const ask = c.items.find(a => a.kind === 'ask' && !a.answer && a.requestId)
+  const liberar = ask && !ask.isQuestion && !c.falta?.length && !ask.toolName?.includes('__enviar_')
+  const resp = o => chamar('responder', c.id, ask.id, o)
+  const p = paleta(escuro(S.v), c.sushiId)
+  return html`<div class="bolhaLugar" style=${{ left: x + 'px', top: y + 'px' }}>
+    <div class=${'bolha' + (parada || chama(c) ? '' : ' boia') + (c.estadoC === 'precisa' ? ' chama' : '')} style=${{ '--cor': m?.cor || p['--lacca'], animationDuration: 3.2 + sorte(c.id, 3) * 2.4 + 's', animationDelay: -sorte(c.id, 4) * 4 + 's' }}
+      onMouseEnter=${() => passou(c, true)} onMouseLeave=${() => passou(c, false)} onContextMenu=${e => abreMenu(e, menuConv(c))}>
+      <button class="bolhaBt" aria-label=${c.title + ', ' + ESTADO[c.estadoC]} onClick=${() => { passou(c, false); abre(c.id) }}>
+        ${f && html`<span class="fala">${f}</span>`}
+        <span class="rosto" style=${{ width: d + 'px', height: d + 'px' }}>${m?.logo ? html`<img src=${m.logo} alt=${m.nome} />` : html`<${Sushi} id=${c.sushiId} w=${d * .62} anima=${c.state === 'working' ? 'trab' : ''} />`}</span>
+        <b>${i > 0 ? c.title.slice(0, i) : m?.nome || c.title}</b><small>${c.demanda}</small></button>
+      ${liberar && html`<div class="liberar">${ask.detail && html`<small title=${ask.detail}>${T.linha(ask.detail)}</small>`}<div>
+        <button class="pil pri" onClick=${() => resp('Pode')}>Liberar</button>${ask.suggestions?.length > 0 && html`<button class="pil" onClick=${() => resp('Sempre pode')}>Sempre</button>`}<button class="pil" onClick=${() => resp('Não')}>Não</button></div></div>`}
+    </div></div>`
+}
+
+/** em cima do campo da conversa: mensagem de WhatsApp esperando teu ok, ou resposta que chegou */
+function Falta({ c }) {
+  const rs = c.falta || []
+  if (rs.length) {
+    return html`<div class="falta">${c.disse && html`<p title=${c.disse}>${c.disse}</p>`}
+      ${rs.map((r, i) => html`<label key=${r.id}><small>${i === 0 ? 'Mensagem pra ' + r.nome : r.jid === rs[0].jid ? 'Depois do ok' : 'Também pra ' + r.nome}</small>
+        <textarea rows=${Math.min(8, (S.edicao[r.id] ?? r.texto).split('\n').length + Math.floor((S.edicao[r.id] ?? r.texto).length / 70))} value=${S.edicao[r.id] ?? r.texto} onInput=${e => { S.edicao[r.id] = e.target.value; pinta() }} /></label>`)}
+      <div><button class="pil pri" onClick=${() => { const e = {}; for (const r of rs) if (S.edicao[r.id] !== undefined) { e[r.id] = S.edicao[r.id]; delete S.edicao[r.id] } chamar('podeMandar', c.id, e) }}>Pode mandar</button></div></div>`
+  }
+  const r = c.respondeu
+  if (!r) return null
+  return html`<div class="falta"><small>${r.nome} respondeu</small><p>${r.texto}</p><div><button class="pil pri" title="O agente lê a resposta e segue" onClick=${() => chamar('continuar', c.id)}>Continuar</button></div></div>`
+}
+
+function Recado() {
+  const u = S.central.msgs.at(-1)
+  return html`<button class="recado" onClick=${() => muda({ historico: !S.historico })}>${S.central.pensando && html`<${Roda} />`}
+    <span>${S.central.pensando ? 'Separando…' : u ? (u.eu ? 'Tu: ' : '') + T.linha(u.texto) : 'Pede o que precisar que eu separo'}</span><${Ic} n=${S.historico ? 'chevron-down' : 'chevron-right'} t=${12} /></button>`
+}
+function Historico() {
+  const r = useRef()
+  useLayoutEffect(() => { r.current.scrollTop = 1e9 }, [S.central.msgs.length])
+  return html`<div class="historico" ref=${r}>${S.central.msgs.map(m => {
+    if (m.eu) return html`<div class="cm eu" key=${m.id}>${m.texto}</div>`
+    const c = m.conv && S.convs.get(m.conv)
+    if (!m.conv) return html`<div class="cm" key=${m.id}>${m.texto}</div>`
+    const recente = c && m.pedido && !m.mexeu && Date.now() - m.data < 6e5
+    const irma = recente && m.novo && c.title.includes(' · ') && lista().some(x => x.id !== c.id && x.title.split(' · ')[0].toLowerCase() === c.title.split(' · ')[0].toLowerCase())
+    return html`<div class="cm linhaC" key=${m.id}>${c && html`<${Avatar} c=${{ ...c, state: 'idle', unread: false }} t=${22} />`}<button onClick=${() => c && abre(c.id)}>${m.texto}</button>
+      ${irma && html`<button class="acao" title="Passar esse pedido pro agente que já cuida desse cliente" onClick=${() => chamar('juntar', m.id)}>Juntar</button>`}
+      ${recente && m.novo === false && html`<button class="acao" title="Abrir outro agente só pra esse pedido" onClick=${() => chamar('separar', m.id)}>Separar</button>`}</div>`
+  })}${!S.central.msgs.length && html`<p class="nada">Nada por aqui ainda</p>`}</div>`
+}
+
+async function pede() {
+  const u = ui('central'), t = u.texto
+  if (!t.trim() || S.central.pensando) return
+  u.texto = ''; pinta()
+  if (!await chamar('pedir', t).catch(() => false) && !u.texto) { u.texto = t; pinta() }
+}
+function CampoCentral() {
+  const u = ui('central'), ref = useRef(), meu = dit.estado !== 'parado' && dit.estado !== 'abrindo' && dit.conv === 'central'
+  useLayoutEffect(() => { const t = ref.current; if (t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 168) + 'px' } })
+  return html`<div class="campo centralCampo">${meu ? html`<div class="faixa"><span>${dit.estado === 'gravando' ? `Gravando ${dit.s}s, toca no ■ pra parar` : dit.estado === 'transcrevendo' ? 'Transcrevendo…' : dit.erro}</span></div>`
+    : html`<textarea ref=${ref} rows="1" placeholder="Pede aqui, de qualquer cliente" value=${u.texto} onInput=${e => { u.texto = e.target.value; pinta() }} onKeyDown=${e => { if (!e.isComposing && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); pede() } }} />`}
+    <${Bt} n=${meu && dit.estado === 'gravando' ? 'square' : 'mic'} dica="Gravar áudio" c=${meu && dit.estado === 'gravando' ? 'grava' : ''} disabled=${dit.estado === 'transcrevendo'} onClick=${() => ditar({ id: 'central' })} />
+    <${Bt} n="arrow-up" dica="Enviar (Enter)" c=${!u.texto.trim() || S.central.pensando ? 'cheio' : 'pri'} onClick=${pede} /></div>`
+}
+
+const menuGeral = () => [
+  { t: 'Nova conversa', k: 'Ctrl+N', f: nova }, '-',
+  { t: S.zap?.conectado ? 'WhatsApp conectado' : 'Conectar WhatsApp', ok: S.zap?.conectado, f: abreZap },
+  { t: 'Arquivadas', f: verArquivo }, { t: 'Trilha de aprendizado', k: 'Ctrl+Shift+L', f: () => muda({ trilha: true, sel: null }) },
+  { t: 'Terminal', k: 'Ctrl+Shift+T', f: () => mandar('pty:abrir', { tipo: 'shell' }) },
+  { t: escuro(S.v) ? 'Modo claro' : 'Modo escuro', k: 'Ctrl+Shift+D', f: alternaModo }, { t: 'Ajustes', k: 'Ctrl+,', f: () => muda({ ajustes: true }) }, '-',
+  { t: 'Subir no live sozinho depois do ok do cliente', ok: S.v.sobeSozinho, f: () => ajusta({ sobeSozinho: !S.v.sobeSozinho }) },
+  { t: 'Limpar o chat da Central', f: () => chamar('limparCentral') }]
+
+function Bolhas() {
+  const ref = useRef(), [[W, H], setTam] = useState([1000, 600])
+  useLayoutEffect(() => { const o = new ResizeObserver(([e]) => setTam([e.contentRect.width, e.contentRect.height])); o.observe(ref.current); return () => o.disconnect() }, [])
+  // na ordem de criação; quando lota, as feitas saem primeiro
+  let l = S.ordem.map(id => S.convs.get(id)).filter(c => c && c.items.length && c.estadoC)
+  const AW = Math.min(W, 1180), AH = Math.max(H - 142, 200), cabem = Math.max(Math.floor(AW / 170) * Math.floor(AH / 180), 4)
+  const peso = Object.keys(ESTADO)
+  if (l.length > cabem) { const fica = new Set([...l].sort((a, b) => peso.indexOf(a.estadoC) - peso.indexOf(b.estadoC) || b.updated - a.updated).slice(0, cabem)); l = l.filter(c => fica.has(c)) }
+  const pos = lugares(l, AW, AH), escala = Math.min(1, Math.max(.7, Math.sqrt(AW * AH / Math.max(l.length, 1)) / 210)), dx = (W - AW) / 2
+  const c = atual(), sobre = !c && l.find(x => x.id === S.sobre)
+  return html`<div class="bolhas" ref=${ref}>
+    ${!l.length && html`<p class="nada vazioBolhas">Os agentes aparecem aqui em bolhas</p>`}
+    ${l.map(x => { const [px, py] = pos.get(x.id) || [0, 0]; return html`<${Bolha} key=${x.id} c=${x} escala=${escala} parada=${!!c} x=${dx + px} y=${py + 24} />` })}
+    ${sobre && (() => { const [px, py] = pos.get(sobre.id), x = Math.min(Math.max(dx + px, 162), W - 162), baixo = py + 24 < H / 2, d = DIAM[sobre.estadoC] * escala
+      return html`<div class="resumo" style=${{ left: x + 'px', top: py + 24 + (baixo ? 1 : -1) * (d / 2 + (baixo ? 58 : 48)) + 'px', transform: `translate(-50%, ${baixo ? '0' : '-100%'})` }}>
+        <header><b>${sobre.title}</b><em class=${sobre.estadoC}>${ESTADO[sobre.estadoC]}</em></header><p>${sobre.resumo || 'Resumindo…'}</p>
+        ${sobre.linhas?.length > 1 && sobre.linhas.slice(0, 4).map(a => html`<small><i class=${a.estado} />${a.texto ? a.demanda + ': ' + a.texto : a.demanda}</small>`)}</div>` })()}
+    <div class="rodape">${S.historico && html`<${Historico} />`}<${Recado} /><${CampoCentral} /></div>
+    ${c && html`<div class="veu" onMouseDown=${fecha} /><div class="cartaoConv" key=${c.id} style=${paleta(escuro(S.v), c.sushiId)}><${Conversa} c=${c} tile fechar=${fecha} /></div>`}
+    ${S.desfazer && html`<div class="desfazer"><span class="ok"><${Ic} n="circle-check" /></span><span>${S.desfazer.title} arquivada</span><button onClick=${() => chamar('desfazer')}>Desfazer</button></div>`}
+  </div>`
+}
+
+// WhatsApp de quem está usando: QR próprio
+async function abreZap() { muda({ zapAberto: true, zap: await chamar('zapEstado') }) }
+function Zap() {
+  const z = S.zap || {}
+  useEffect(() => { const t = setInterval(async () => muda({ zap: await chamar('zapEstado') }), 2000); return () => clearInterval(t) }, [])
+  return html`<div class="fundoModal" onMouseDown=${e => { if (e.target === e.currentTarget) muda({ zapAberto: false }) }}><div class="modal zapModal" role="dialog" aria-label="WhatsApp"><header><h1>WhatsApp</h1><${Bt} n="x" dica="Fechar (Esc)" c="cheio" onClick=${() => muda({ zapAberto: false })} /></header><div class="rola">
+    ${z.conectado ? html`<p><b>Conectado</b>${z.numero ? ' no número ' + z.numero : ''}.</p><p>As conversas do Bento leem o teu WhatsApp e preparam rascunhos. Nada é enviado sem tu tocar em <b>Pode mandar</b>.</p>`
+      : z.ligado ? html`${z.qr ? html`<img class="qr" src=${z.qr} alt="QR do WhatsApp" />` : html`<p><${Roda} /> Gerando o QR…</p>`}<p>No celular: <b>WhatsApp → Aparelhos conectados → Conectar aparelho</b> e aponta pra cá.</p>`
+      : html`<p>Conecta o teu WhatsApp pro Bento ler as conversas, preparar respostas e avisar quando responderem. As mensagens ficam salvas só neste computador, e o Claude lê o que precisar pra fazer o pedido.</p><p>A conexão usa uma biblioteca não oficial, como outros apps de terceiros: o WhatsApp pode desconectar ou restringir o número.</p>`}
+    ${z.aviso && html`<p class="lac">${z.aviso}</p>`}
+    <div>${z.ligado ? html`<button class="pil" onClick=${async () => muda({ zap: await chamar('zapDesconectar') })}>Desconectar</button>` : html`<button class="pil pri" onClick=${async () => muda({ zap: await chamar('zapConectar') })}>Conectar</button>`}</div></div></div></div>`
 }
 
 // trilha
@@ -460,7 +534,7 @@ const TUT = [
     i: () => html`<div class="tMini"><div class="tB eu">organiza os arquivos da pasta Downloads</div><div class="tAsk">Posso mover 42 arquivos pra pastas por tipo?<div><span>Pode</span><span>Sempre pode</span><span>Não</span></div></div><div class="tPassos"><em>3 passos</em> leu a pasta · separou por tipo</div></div>` },
   { t: 'Prefere falar? Grava um áudio', p: () => html`Clica no microfone ou aperta ${atalho('Ctrl+Shift+A')}. Vira texto no próprio computador, nada sai dele, e tu confere antes de mandar.`,
     i: () => html`<div class="tMini"><div class="tCampo"><span>"cria uma lista de compras pra semana…"</span><i class="rec"><${Ic} n="square" t=${11} /></i><i class="env"><${Ic} n="arrow-up" t=${13} /></i></div></div>` },
-  { t: 'Várias ao mesmo tempo', p: () => html`Deixa várias conversas trabalhando e vê todas lado a lado no <b>Mosaico</b> (${atalho('Ctrl+Shift+M')}). A bolinha de cada uma mostra se tá trabalhando, se terminou ou se precisa de ti.`,
+  { t: 'Cada agente é uma bolha', p: () => html`Pede tudo no campo de baixo que o Bento separa por cliente. Cada agente vira uma <b>bolha</b>: quem precisa de ti desce pra perto do campo. Clica nela pra ver a conversa.`,
     i: () => html`<div class="tMos">${[['amber', 'Planilha', 1], ['lacca', 'Fotos'], ['ok', 'Site'], ['ok', 'Lista']].map(([c, t, sel]) => html`<div class=${sel ? 'sel' : ''}><i style=${{ background: `var(--${c})` }} />${t}</div>`)}</div>` },
   { t: 'Aprende enquanto usa', p: () => html`Quando tu conclui uma conversa (${atalho('Ctrl+W')}), o Bento anota o que deu pra aprender ali. Fica tudo na <b>Trilha</b> (${atalho('Ctrl+Shift+L')}).`,
     i: () => html`<div class="tTrilha">${[['Atalhos de planilha', 'pratiquei'], ['O que é um terminal', 'vi'], ['Organizar pastas', 'manjo']].map(([a, b]) => html`<div>${a}<small>${b}</small></div>`)}</div>` },
@@ -492,11 +566,13 @@ function App() {
     }
   })
   return html`<div class="app" style=${{ ...p, '--z': S.v.chatZoom }}><div class="arrasta" />
-    ${S.mosaico && S.ordem.length ? html`<${Mosaico} />` : html`<${Lateral} /><div class="palco">
+    <button class="dot cheio opcoes" title="Opções" aria-label="Opções" onClick=${e => deBotao(e, menuGeral())}><${Ic} n="ellipsis" /></button>
+    <div class="palco">
       ${!S.login && html`<div class="entrar"><${Ic} n="log-in" /><span><b>Entra na tua conta do Claude pra começar</b><small>Abre um terminal e o navegador. É só na primeira vez.</small></span><button class="pil pri" onClick=${() => mandar('pty:abrir', { tipo: 'login' })}>Entrar</button></div>`}
       <div class="topoUso"><${Uso} /></div>
-      ${S.trilha ? html`<${Trilha} />` : c ? html`<${Conversa} key=${c.id} c=${c} />` : html`<main class="vazio"><${Sushi} id="onigiri" w=${64} /><p>Nenhuma conversa aberta</p><button class="pil pri" onClick=${nova}>Nova conversa</button></main>`}</div>`}
-    ${S.arquivo && html`<${Arquivadas} />`}${S.ajustes && html`<${Ajustes} />`}${S.tutorial && html`<${Tutorial} />`}${S.toast && html`<div class="toast">${S.toast}</div>`}</div>${S.menu && html`<div style=${p}><${Menu} /></div>`}`
+      ${S.nova && html`<button class="atualizar" disabled=${S.atualizando} onClick=${atualizar}>${S.atualizando ? html`<${Roda} /> Baixando…` : 'Atualizar o Bento (' + S.nova + ')'}</button>`}
+      ${S.trilha ? html`<${Trilha} />` : html`<${Bolhas} />`}</div>
+    ${S.arquivo && html`<${Arquivadas} />`}${S.ajustes && html`<${Ajustes} />`}${S.zapAberto && html`<${Zap} />`}${S.tutorial && html`<${Tutorial} />`}${S.toast && html`<div class="toast">${S.toast}</div>`}</div>${S.menu && html`<div style=${p}><${Menu} /></div>`}`
 }
 
 // atalhos (Ctrl no Windows, ⌘ no Mac). Sem Ctrl+Alt: no teclado ABNT isso é o AltGr
@@ -513,9 +589,12 @@ addEventListener('keydown', e => {
     if (S.menu) return muda({ menu: null })
     if (S.ajustes) return muda({ ajustes: false })
     if (S.arquivo) return muda({ arquivo: null })
+    if (S.zapAberto) return muda({ zapAberto: false })
     if (dit.estado === 'gravando') return cancelaDit()
     const c = atual()
-    if (c && !e.defaultPrevented && e.target.tagName !== 'INPUT' && (c.state === 'working' || c.state === 'attention') && !ui(c.id).texto) chamar('interromper', c.id)
+    if (c && !e.defaultPrevented && e.target.tagName !== 'INPUT' && (c.state === 'working' || c.state === 'attention') && !ui(c.id).texto) return chamar('interromper', c.id)
+    if (c) return fecha()
+    if (S.historico || S.trilha) muda({ historico: false, trilha: false })
     return
   }
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return
@@ -523,10 +602,10 @@ addEventListener('keydown', e => {
   const anda = d => { if (l.length) { seleciona(l[(i + d + l.length) % l.length].id); focar() } }
   const zoom = z => ajusta({ chatZoom: Math.round(Math.max(.7, Math.min(2, z)) * 10) / 10 })
   const f = e.shiftKey
-    ? { m: () => muda({ mosaico: !S.mosaico }), l: () => muda({ trilha: !S.trilha, mosaico: false }), t: () => mandar('pty:abrir', { tipo: 'shell' }), d: alternaModo, a: () => c && ditar(c), tab: () => anda(-1), '+': () => zoom(S.v.chatZoom + .1) }[k]
+    ? { l: () => muda({ trilha: !S.trilha, sel: null }), t: () => mandar('pty:abrir', { tipo: 'shell' }), d: alternaModo, a: () => c && ditar(c), tab: () => anda(-1), '+': () => zoom(S.v.chatZoom + .1) }[k]
     : { n: nova, t: nova, w: () => c && chamar('concluir', c.id), ',': () => muda({ ajustes: !S.ajustes }), tab: () => anda(1), '=': () => zoom(S.v.chatZoom + .1), '+': () => zoom(S.v.chatZoom + .1), '-': () => zoom(S.v.chatZoom - .1), 0: () => zoom(1),
       j: () => { const x = l.find(c => c.state === 'attention'); if (x) { seleciona(x.id); focar() } } }[k]
-  const num = !e.shiftKey && /^[1-9]$/.test(k) && (S.mosaico && !S.v.mosaicAgents ? ativos()[k - 1] : k === '9' ? l.at(-1) : l[k - 1])
+  const num = !e.shiftKey && /^[1-9]$/.test(k) && (k === '9' ? l.at(-1) : l[k - 1])
   if (num) { seleciona(num.id); focar() }
   if (f) f()
   if (f || num) e.preventDefault()
@@ -534,13 +613,14 @@ addEventListener('keydown', e => {
 addEventListener('dragover', e => e.preventDefault())
 addEventListener('drop', e => e.preventDefault())
 
-const { convs, selecionada, prefs } = await chamar('tudo')
+const { convs, selecionada, prefs, central } = await chamar('tudo')
 for (const c of convs) S.convs.set(c.id, c)
-muda({ ordem: convs.map(c => c.id), sel: selecionada, v: prefs, tutorial: !prefs.tutorialVisto })
+muda({ ordem: convs.map(c => c.id), sel: selecionada, central, v: prefs, tutorial: !prefs.tutorialVisto })
 focar()
 chamar('logado').then(ok => { muda({ login: ok !== false }); lerUso() })
 setInterval(lerUso, 180000)
 chamar('clientes').then(clientes => muda({ clientes }))
+chamar('zapEstado').then(zap => muda({ zap }))
 procurar()
 setInterval(procurar, 18e5)
 setInterval(pinta, 60000)

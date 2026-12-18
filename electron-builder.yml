@@ -4,6 +4,7 @@ npmRebuild: false
 files:
   - src/**
   - ui/**
+  - ponte/**
   - package.json
   - node_modules/node-pty/lib/**
   - node_modules/node-pty/package.json

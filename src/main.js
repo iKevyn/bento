@@ -15,6 +15,8 @@ const terminal = require('./terminal')
 const atualizar = require('./atualizar')
 const clientes = require('./clientes')
 const arquivo = require('./arquivo')
+const zap = require('./zap')
+const central = require('./central')
 
 let janela, saindo = false
 const UI = path.join(__dirname, '..', 'ui')
@@ -82,7 +84,17 @@ terminal.aoLogar = async () => manda('login', await amb.logado())
 
 const conv = f => (_e, id, ...a) => { const c = loja.achar(id); return c && f(c, ...a) }
 const acoes = {
-  tudo: () => ({ ...loja.tudo(), prefs: prefs.valores, home: amb.home }),
+  tudo: () => ({ ...loja.tudo(), prefs: prefs.valores, home: amb.home, central: central.dados() }),
+  pedir: (_e, t) => central.pedir(t),
+  podeMandar: conv((c, edicao) => central.podeMandar(c, edicao)),
+  continuar: conv(c => { if (c.respondeu) central.acordar(c, c.respondeu) }),
+  separar: (_e, id) => central.separar(id),
+  juntar: (_e, id) => central.juntar(id),
+  limparCentral: () => central.limpar(),
+  resumir: conv(c => c.resumir()),
+  zapEstado: () => zap.estado(),
+  zapConectar: () => zap.conectar(),
+  zapDesconectar: () => zap.desconectar(),
   nova: () => loja.nova().id,
   selecionar: (_e, id) => loja.selecionar(id),
   concluir: (_e, id) => loja.concluir(id),
@@ -149,7 +161,7 @@ app.on('before-quit', e => {
   if (!podeSair()) return e.preventDefault()
   saindo = true
 })
-app.on('will-quit', () => { loja.salvarJa(); loja.pararTudo() })
+app.on('will-quit', () => { loja.salvarJa(); loja.pararTudo(); zap.parar() })
 
 app.whenReady().then(() => {
   if (amb.win) Menu.setApplicationMenu(null)
@@ -157,5 +169,6 @@ app.whenReady().then(() => {
   // só o microfone, e só pras telas do próprio Bento
   session.defaultSession.setPermissionRequestHandler((wc, p, ok) => ok((p === 'media' || p === 'clipboard-read' || p === 'clipboard-sanitized-write') && wc.getURL().startsWith('file:')))
   loja.carregar()
+  central.iniciar(loja, manda)
   abrirPrincipal()
 })

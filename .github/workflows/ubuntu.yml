@@ -1,0 +1,13 @@
+name: Bento no Ubuntu (compila a casca)
+on: workflow_dispatch
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libssl-dev librsvg2-dev libxdo-dev
+      - run: node linux/montar.mjs
+      - run: cargo build --release
+        working-directory: linux/src-tauri
+      - uses: actions/upload-artifact@v4
+        with: { name: bento-ubuntu, path: linux/src-tauri/target/release/bento }
